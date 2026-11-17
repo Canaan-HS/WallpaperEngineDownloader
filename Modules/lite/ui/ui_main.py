@@ -563,11 +563,18 @@ class UI_Main:
                 merge_window.after_cancel(refresh_job)
                 refresh_job = None
 
+            # 通知 Watchdog 停止
             observer.stop()
-            observer.join()
 
+            # 恢復語言鎖定
             self.language_menu.config(state="readonly")
             merge_window.destroy()
+
+            # 等待資源釋放
+            threading.Thread(
+                target=observer.join,
+                daemon=True,
+            ).start()
 
         def move_trigger():
             selected_items = treeview.selection()
