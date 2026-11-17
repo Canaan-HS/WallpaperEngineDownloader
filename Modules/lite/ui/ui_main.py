@@ -2,6 +2,7 @@ from ..bootstrap import (
     tk,
     ttk,
     Path,
+    queue,
     logging,
     filedialog,
     scrolledtext,
@@ -516,19 +517,24 @@ class UI_Main:
         scroll_y.config(command=treeview.yview)
         treeview.pack(fill="both", expand=True)
 
-        # 保留目前 Treeview 對應的資料
+        # 事件與排程狀態
         data_table = {}
+        event_queue = queue.SimpleQueue()
 
-        # 是否已經排程 refresh
         refresh_job = None
+        poll_job = None
+        closing = False
 
+        debounce_ms = 150
+        poll_interval_ms = 50
+
+        # 更新 Treeview
         def refresh_treeview():
             nonlocal data_table, refresh_job
 
-            # refresh_job 執行後清空
             refresh_job = None
 
-            if not merge_window.winfo_exists():
+            if closing:
                 return
 
             data_table = get_ext_groups(
@@ -542,13 +548,9 @@ class UI_Main:
             for key, value in data_table.items():
                 treeview.insert("", "end", values=(key, len(value)))
 
+        # Watchdog 事件回調
         def file_changed(event):
-            nonlocal refresh_job
-
-            # 已經有 refresh 在排隊，就不用再排
-            if refresh_job is None:
-                # 用於刷新事件的防抖
-                refresh_job = merge_window.after(300, refresh_treeview)
+            event_queue.put(None)
 
         event_handler = FileSystemEventHandler()
         event_handler.on_any_event = file_changed
@@ -556,26 +558,64 @@ class UI_Main:
         observer = Observer()
         observer.schedule(event_handler, str(shared.save_path), recursive=True)
 
-        def merge_window_close():
-            nonlocal refresh_job
+        # 主執行緒輪詢 Queue
+        # 收到事件後重新安排 Debounce
+        def poll_file_changes():
+            nonlocal refresh_job, poll_job
 
+            if closing:
+                return
+
+            changed = False
+
+            # 取出目前累積的所有事件
+            while True:
+                try:
+                    event_queue.get_nowait()
+                    changed = True
+                except queue.Empty:
+                    break
+
+            if changed:
+                # 取消舊排程，重新計算防抖時間
+                if refresh_job is not None:
+                    merge_window.after_cancel(refresh_job)
+
+                refresh_job = merge_window.after(debounce_ms, refresh_treeview)
+
+            # 持續檢查事件佇列
+            poll_job = merge_window.after(poll_interval_ms, poll_file_changes)
+
+        # 關閉視窗
+        def merge_window_close():
+            nonlocal refresh_job, poll_job, closing
+
+            if closing:
+                return
+
+            closing = True
+
+            # 取消 Tkinter 排程
             if refresh_job is not None:
                 merge_window.after_cancel(refresh_job)
                 refresh_job = None
 
-            # 通知 Watchdog 停止
-            observer.stop()
+            if poll_job is not None:
+                merge_window.after_cancel(poll_job)
+                poll_job = None
 
-            # 恢復語言鎖定
+            # 恢復主視窗語言
             self.language_menu.config(state="readonly")
             merge_window.destroy()
 
-            # 等待資源釋放
-            threading.Thread(
-                target=observer.join,
-                daemon=True,
-            ).start()
+            # 背景停止並等待資源釋放
+            def stop_observer():
+                observer.stop()
+                observer.join()
 
+            threading.Thread(target=stop_observer, daemon=True).start()
+
+        # 執行檔案移動
         def move_trigger():
             selected_items = treeview.selection()
 
@@ -605,15 +645,9 @@ class UI_Main:
                     parent=merge_window,
                 )
 
-            shared.msg.connect(
-                merge_success_show,
-                once=True,
-            )
+            shared.msg.connect(merge_success_show, once=True)
 
-            self.move_files(
-                data_table,
-                selected,
-            )
+            self.move_files(data_table, selected)
 
         output_button = tk.Button(
             output_frame,
@@ -628,10 +662,13 @@ class UI_Main:
         )
         output_button.pack(pady=(5, 15))
 
-        # 第一次建立視窗時先取得資料
+        # 先啟動 Watchdog，避免初次掃描期間發生的變更被漏掉
+        observer.start()
+
+        # 初次取得資料
         refresh_treeview()
 
-        # 第一次資料顯示完成後再啟動 watcher
-        observer.start()
+        # 啟動主執行緒事件輪詢
+        poll_job = merge_window.after(poll_interval_ms, poll_file_changes)
 
         merge_window.protocol("WM_DELETE_WINDOW", merge_window_close)
