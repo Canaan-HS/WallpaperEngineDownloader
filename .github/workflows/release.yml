@@ -4,8 +4,7 @@ on:
   push:
     branches: [main]
     paths: # 暫時只發佈 Lite 版本
-      - "LiteVersion.yaml"
-      # - "Pack/**"
+      - "Pack/LiteReleaseVersion.yaml"
       # - "APPID/**"
       # - "RePKG/**"
       # - "DepotDownloaderMod/**"
@@ -31,9 +30,9 @@ jobs:
       - name: 取得發佈資訊
         id: version
         run: |
-          $tag = yq -r '.tag' LiteVersion.yaml
-          $version = yq -r '.version' LiteVersion.yaml
-          $description = yq -r '.description' LiteVersion.yaml
+          $tag = yq -r '.tag' Pack/LiteReleaseVersion.yaml
+          $version = yq -r '.version' Pack/LiteReleaseVersion.yaml
+          $description = yq -r '.description' Pack/LiteReleaseVersion.yaml
 
           $description | Out-File -FilePath "Release_notes.md" -Encoding utf8
 
@@ -46,7 +45,7 @@ jobs:
           enable-cache: true
 
       - name: 建立 Python 環境
-        run: uv venv --python 3.14
+        run: uv venv --python 3.15
 
       - name: 安裝 Python 依賴
         run: uv pip install -r Pack/LiteRequirements.txt
