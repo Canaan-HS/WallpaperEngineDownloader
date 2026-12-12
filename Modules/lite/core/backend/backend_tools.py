@@ -150,6 +150,8 @@ class Backend_Tools:
                 process = subprocess.Popen(
                     command,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     stdout=subprocess.PIPE,
                     stderr=subprocess.STDOUT,
                     creationflags=subprocess.CREATE_NO_WINDOW,
