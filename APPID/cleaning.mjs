@@ -296,7 +296,7 @@ const request = (() => {
 })();
 
 file.read("./ID.json").then(async data => {
-    let index = 1;
+    let index = 1, lastSize = 0;
     const cleanData = {}, timeout = 6e4; // 保險一點停久一點
     const verified = await file.read("./verified.json");
 
@@ -332,14 +332,29 @@ file.read("./ID.json").then(async data => {
             }
         }
 
+        // 這是為了防止中途中斷丟失
         if (index % 100 === 0) {
-            // 這是為了防止中途中斷丟失
-            file.write(Object.assign(await file.read("./temp.json"), cleanData), "./temp.json");
+            const currentSize = Object.keys(cleanData).length;
+
+            if (currentSize !== lastSize) {
+                file.write(
+                    Object.assign(await file.read("./temp.json"), cleanData),
+                    "./temp.json"
+                );
+
+                lastSize = currentSize;
+            }
         }
         if (!skip) index++;
     }
 
     file.delete("./temp.json");
     file.write(cleanData, "./ID.json");
-    file.write(Object.assign(verified, cleanData), "./verified.json");
+
+    // 將已驗證的資料寫入 verified.json, 以便下次跳過
+    file.write(
+        // 合併已驗證的舊資料 與 新清理的資料
+        Object.assign(verified, cleanData),
+        "./verified.json"
+    );
 });
