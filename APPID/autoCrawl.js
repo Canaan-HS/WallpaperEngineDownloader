@@ -11,35 +11,33 @@
 // @run-at       document-start
 // @grant        GM_registerMenuCommand
 
-// @require      https://update.greasyfork.org/scripts/487608/1561380/SyntaxLite_min.js
+// @require      https://update.greasyfork.org/scripts/487608/1983254/SyntaxLite_min.js
 // ==/UserScript==
 
-(async () => {
-  const UseDelay = false;
+Lib.regMenu({
+  "Start Get ID": {
+    func() {
+      let new_data = {};
 
-  Syn.Menu({
-    "Start Get ID": {
-      func: () => {
-        const new_data = {};
-
-        function Task() {
-          for (const tr of Syn.$qa("#table-apps tr.app")) {
-            const name = tr.$q(".applogo").nextElementSibling.$text();
-            const id = tr.$gAttr("data-appid");
-            new_data[name] = id;
-          }
-
-          const next = Syn.$q("button.next");
-          if (!next.$gAttr("tabindex")) {
-            next.click();
-            UseDelay ? requestAnimationFrame(Task) : Task();
-          } else {
-            Syn.OutputJson(new_data, "ID");
-          }
+      function task() {
+        // 抓取名稱與 ID
+        for (const tr of Lib.$qa("#table-apps tr.app")) {
+          new_data[
+            tr.$q(".applogo").nextElementSibling.$text() // name
+          ] = tr.$gAttr("data-appid"); // id
         }
 
-        Task();
-      },
-    },
-  });
-})();
+        // 判斷是否有下一頁
+        const next = Lib.$q("button.next");
+        if (!next.$gAttr("tabindex")) {
+          next.click();
+          task();
+        } else {
+          Lib.outputJson(new_data, "ID");
+        }
+      }
+
+      task();
+    }
+  }
+});
