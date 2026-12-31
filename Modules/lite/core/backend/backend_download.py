@@ -125,6 +125,7 @@ class Backend_Download:
                         if not output_stream.wait(10):
                             line = "Login session expired"
                             shared.msg.emit("console_insert", line)
+                            # ? 傳給他的目的是利用, 他的機制進行任務中止
                             handle_error(self.console_analysis(line))
 
                     threading.Thread(target=watchdog, daemon=True).start()
@@ -189,6 +190,18 @@ class Backend_Download:
                 "-max-downloads",
                 "16",
             ]
+
+            """
+            Todo 如果要使用帳密登入的方式
+
+            * 1. -username 先指定輸入帳號 -no-mobile -remember-password
+            * 2. 回車後會再要求輸入密碼
+            * 3. 之後複用跟 qr 登入一樣
+
+            ? QR 單獨觸發登入的方式
+
+            * 1. depot_exe -app xxx -qr -remember-password
+            """
 
             # 觸發 QR 登入
             if username == QR_KEY:
